@@ -1,0 +1,140 @@
+# vermontdevelopment/mail-catcher
+
+Vlastný mail transport `catcher` pre Laravel (9–13, PHP 8.1+). Odchádzajúce maily **nedoručuje**, ale ukladá ich do DB tabuľky
+`caught_mails` a surový `.eml` + prílohy na disk. Zobrazuje ich v UI aplikácie na `/mail-catcher` (Blade, polling).
+
+**Produkcia:** balík je predvolene vypnutý. Routy, plánovač a transport sa zaregistrujú len keď je `MAIL_CATCHER_ENABLED=true`
+**a zároveň** `APP_ENV` je v allowliste `local`, `localhost`, `staging`, `stage`. Inak `MAIL_MAILER=catcher` zlyhá chybou
+(`Unsupported mail transport [catcher]`), mail sa nikdy ticho nestratí. Migrácia beží všade, na produkcii tabuľka zostane prázdna.
+
+## Nasadenie
+
+### 1. Pridanie do projektu (lokálne, raz)
+
+1. Do `composer.json` projektu pridaj repozitár:
+   ```json
+   "repositories": [
+       {"type": "vcs", "url": "https://github.com/vermontdevelopment/mail-catcher.git"}
+   ]
+   ```
+2. `composer require vermontdevelopment/mail-catcher`
+   Vyžaduje PHP rozšírenie `ext-zip`.
+3. Gate v `AuthServiceProvider`. Bez neho má prístup len prostredie `local`, na stage teda nikto:
+   ```php
+   // Only super admins can open the mail catcher
+   Gate::define('viewMailCatcher', fn ($user) => $user->hasRole('super-admin'));
+   ```
+4. Lokálne vyskúšaj: `php artisan migrate`, do `.env` `MAIL_MAILER=catcher` a `MAIL_CATCHER_ENABLED=true`, pošli mail
+   a otvor `/mail-catcher`.
+5. Commitni `composer.json`, `composer.lock` a `AuthServiceProvider` a nasaď ako bežnú zmenu.
+
+### 2. Stage (server)
+
+1. Bežný deploy: `composer install` a `php artisan migrate` (ak ich deploy nespúšťa sám).
+   Server musí mať prístup k privátnemu GitHub repozitáru balíka (SSH kľúč alebo token pre Composer) a PHP `ext-zip`.
+2. Do `.env` na serveri:
+   ```dotenv
+   MAIL_MAILER=catcher
+   MAIL_CATCHER_ENABLED=true
+   ```
+   `APP_ENV` musí byť v allowliste (`staging` alebo `stage`), inak sa balík neaktivuje. Ostatné premenné sú voliteľné
+   (pozri [Možnosti](#možnosti)).
+3. `php artisan config:cache` a `php artisan horizon:terminate` (alebo `queue:restart`). Workery držia starý config.
+4. Cron `* * * * * php artisan schedule:run` musí bežať (denné mazanie starých mailov). Väčšinou už beží.
+5. Overenie:
+   ```bash
+   php artisan tinker --execute="Mail::raw('Test', fn (\$message) => \$message->to('test@example.com')->subject('Mail catcher test'));"
+   ```
+   potom otvor `https://<app>/mail-catcher`.
+
+### 3. Produkcia
+
+V `.env` sa nenastavuje nič, `MAIL_MAILER` zostáva `smtp`. `composer install` balík nainštaluje (je v `require`), ale je neaktívny:
+žiadne routy, plánovač ani transport. Migrácia len vytvorí prázdnu tabuľku. Server potrebuje rovnako prístup k repozitáru a `ext-zip`.
+
+### Vypnutie / návrat na SMTP
+
+`MAIL_MAILER=smtp`, `MAIL_CATCHER_ENABLED=false`, potom `php artisan config:cache` a `php artisan horizon:terminate`.
+Dáta zostanú, kým tabuľku `caught_mails` a adresár na disku nezmažeš ručne.
+
+### Vývoj balíka v projekte (path repository, voliteľné)
+
+Len keď upravuješ samotný balík a chceš zmeny hneď vidieť v projekte:
+
+1. Do `composer.json` projektu dočasne:
+   ```json
+   "repositories": [
+       {"type": "path", "url": "../packages/mail-catcher", "options": {"symlink": true}}
+   ]
+   ```
+2. `composer require vermontdevelopment/mail-catcher:@dev`
+3. Pri Dockeri musí byť adresár `packages` v kontajneri, napr. v `docker-compose.override.yml`:
+   ```yaml
+   services:
+       laravel.test:
+           volumes:
+               - '../packages:/var/www/packages'
+   ```
+4. Tieto zmeny `composer.json`/`composer.lock` necommituj, pred commitom vráť `vcs` repozitár.
+
+## Možnosti
+
+Všetko sa nastavuje cez `.env`:
+
+| Premenná | Predvolene | Popis |
+|---|---|---|
+| `MAIL_CATCHER_ENABLED` | `false` | Hlavný vypínač |
+| `MAIL_CATCHER_ROUTE_PREFIX` | `mail-catcher` | URL prefix UI; prázdna hodnota = predvolený |
+| `MAIL_CATCHER_MIDDLEWARE` | `auth` | Middleware trás okrem `web` a `can:viewMailCatcher` (zoznam oddelený čiarkou) |
+| `MAIL_CATCHER_DISK` | `local` | Disk pre `.eml` a prílohy |
+| `MAIL_CATCHER_DIRECTORY` | `mail-catcher` | Adresár na disku; nesmie byť prázdny ani obsahovať `..` |
+| `MAIL_CATCHER_RETENTION_DAYS` | `14` | Po koľkých dňoch sa maily mažú (minimum 1) |
+| `MAIL_CATCHER_POLLING_INTERVAL` | `5` | Interval pollingu v UI v sekundách (minimum 1) |
+| `MAIL_CATCHER_PER_PAGE` | `50` | Počet mailov na stránku (1 až 500) |
+
+- `environments` (allowlist prostredí) zámerne **nie je** v env, kvôli bezpečnosti produkcie. Zmení sa len publikovaním configu.
+- Middleware `web` balík pridáva vždy sám. Parametre s čiarkou (napr. `throttle:60,1`) sa cez env zadať nedajú, publikuj config.
+
+### Gate
+
+Prístup riadi gate `viewMailCatcher`. Predvolene povolí len prostredie `local`. Môžeš ho prepísať v `AuthServiceProvider` (viď krok 4 nasadenia) ak potrebuješ.
+
+### Funkcie UI
+
+- **Stav prečítané/neprečítané** zdieľaný pre všetkých (stĺpec `read_at`). Otvorenie detailu označí mail ako prečítaný,
+  počet neprečítaných je v hornej lište.
+- **Hromadné akcie** nad vybranými mailmi: prečítané / neprečítané, zmazať, stiahnuť `.eml` ako ZIP. Mazanie zmaže aj súbory na disku.
+- **„Všetky“ akcie rešpektujú aktívne hľadanie.** Pri hľadaní sa menia na „Označiť nájdené ako prečítané“ a „Zmazať nájdené“.
+  Zmazať všetko nikdy nezasiahne maily zachytené počas mazania.
+- **Detail**: späť, označiť ako neprečítané, stiahnuť `.eml`, zmazať (s potvrdením). Raw správa sa načíta až po otvorení záložky.
+- **Vyhľadávanie** (`?search=`) v predmete a adresách (odosielateľ, príjemcovia, cc, bcc), bez ohľadu na veľkosť písmen.
+- Celý riadok zoznamu je klikateľný, výber sa pri automatickom obnovení zachová.
+
+ZIP sa skladá do dočasného súboru na disku a po odoslaní sa zmaže.
+
+### Mazanie starých mailov
+
+`php artisan mail-catcher:prune` zmaže riadky aj adresáre starších ako `retentionDays`. Zmaže aj osirelé adresáre
+(bez riadku v DB), ktorých všetky súbory sú staršie ako retencia. Plánuje sa denne, preto musí bežať `schedule:run`.
+
+### Publikovanie
+
+```bash
+php artisan vendor:publish --tag=mail-catcher-config
+php artisan vendor:publish --tag=mail-catcher-views
+php artisan vendor:publish --tag=mail-catcher-lang
+php artisan vendor:publish --tag=mail-catcher-migrations
+```
+
+### Testy
+
+```bash
+./test-all.sh
+```
+
+Potrebuje len Docker, PHP ani Composer na hoste netreba. Testy bežia na Laravel 9 (PHP 8.1) a Laravel 13 (PHP 8.5)
+v jednorazových kontajneroch z `docker/test.Dockerfile`. Obrazy `mail-catcher-test:8.1` a `mail-catcher-test:8.5` sa vytvoria
+pri prvom spustení (pár minút), ďalšie behy trvajú okolo 30 s. Stiahnuté balíky sa ukladajú do `~/.cache/mail-catcher-composer`.
+
+L9 krok používa `--no-security-blocking`: Composer 2.9+ inak skryje všetky verzie Laravel 9–11 so security advisory.
+Týka sa to len testovacieho `vendor/`. Oba kroky zdieľajú `vendor/` balíka a každý si ho preinštaluje.
