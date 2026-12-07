@@ -19,11 +19,12 @@ Vlastný mail transport `catcher` pre Laravel (9–13, PHP 8.1+). Odchádzajúce
    ```
 2. `composer require vermontdevelopment/mail-catcher`
    Vyžaduje PHP rozšírenie `ext-zip`.
-3. Gate v `AuthServiceProvider`. Bez neho má prístup len prostredie `local`, na stage teda nikto:
+3. Urči, kto má prístup k UI: definuj gate `viewMailCatcher` v `AuthServiceProvider` projektu:
    ```php
    // Only super admins can open the mail catcher
    Gate::define('viewMailCatcher', fn ($user) => $user->hasRole('super-admin'));
    ```
+   Bez tohto kroku dostane na stage každý 403 (podrobnosti v časti [Prístup](#prístup-gate-viewmailcatcher)).
 4. Lokálne vyskúšaj: `php artisan migrate`, do `.env` `MAIL_MAILER=catcher` a `MAIL_CATCHER_ENABLED=true`, pošli mail
    a otvor `/mail-catcher`.
 5. Commitni `composer.json`, `composer.lock` a `AuthServiceProvider` a nasaď ako bežnú zmenu.
@@ -95,9 +96,29 @@ Všetko sa nastavuje cez `.env`:
 - `environments` (allowlist prostredí) zámerne **nie je** v env, kvôli bezpečnosti produkcie. Zmení sa len publikovaním configu.
 - Middleware `web` balík pridáva vždy sám. Parametre s čiarkou (napr. `throttle:60,1`) sa cez env zadať nedajú, publikuj config.
 
-### Gate
+### Prístup (gate `viewMailCatcher`)
 
-Prístup riadi gate `viewMailCatcher`. Predvolene povolí len prostredie `local`. Môžeš ho prepísať v `AuthServiceProvider` (viď krok 4 nasadenia) ak potrebuješ.
+Každá route balíka prechádza dvoma kontrolami, každá rieši niečo iné:
+
+| Kontrola | Rieši | Nastavuje sa |
+|---|---|---|
+| `MAIL_CATCHER_MIDDLEWARE` (predvolene `auth`) | či je používateľ **prihlásený** (prípadne iný guard, napr. `auth:admin`) | `.env` |
+| gate `viewMailCatcher` | **ktorí** prihlásení majú prístup | kód projektu (`AuthServiceProvider`) |
+
+Predvolený gate balíka pustí prihlásených len v prostredí `local`. Na stage je zatvorený, kým ho projekt nedefinuje.
+Je to zámer: zachytené maily obsahujú aj citlivé údaje (napr. heslá v uvítacích mailoch) a nesmú byť omylom
+dostupné všetkým prihláseným (napr. externým partnerom). Rovnako to robí Laravel Horizon (`viewHorizon`).
+
+Balík nepočíta so Spatie ani inou knižnicou práv, gate je štandardný Laravel mechanizmus a funguje v každom projekte.
+Prístup sa dá určiť dvoma spôsobmi, stačí jeden:
+
+1. **Gate v kóde** (napr. podľa roly), pozri krok 3 nasadenia.
+2. **Spatie permission bez kódu.** Ak projekt používa `spatie/laravel-permission` so zapnutým
+   `register_permission_check_method` (predvolene áno), stačí vytvoriť permission s názvom `viewMailCatcher` a priradiť ju
+   roli alebo používateľom. Spatie ju cez gate overí sám a prístup sa dá meniť v administrácii bez deployu.
+   Permission však treba dostať do DB na každom prostredí (migrácia, seeder alebo ručne).
+
+`MAIL_CATCHER_MIDDLEWARE` na práva nepoužívaj, ponechaj `auth`.
 
 ### Funkcie UI
 
