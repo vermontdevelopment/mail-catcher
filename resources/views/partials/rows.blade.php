@@ -3,11 +3,11 @@
         $recipients = collect([$mail->formattedTo(), $mail->formattedCc(), $mail->formattedBcc()])->filter()->implode(', ');
         $subject = $mail->subject ?: __('mail-catcher::mail-catcher.noSubject');
     @endphp
-    <tr class="{{ $mail->isRead() ? '' : 'unread' }}" data-href="{{ route('mail-catcher.show', $mail) }}">
+    <tr class="{{ $mail->isRead() ? '' : 'unread' }}" data-href="{{ route('mail-catcher.show', ['caughtMail' => $mail] + $listQuery) }}">
         <td class="check"><label><input type="checkbox" name="ids[]" value="{{ $mail->id }}"></label></td>
         <td class="sender" title="{{ $mail->formattedFrom() }}"><span class="dot"></span>{{ $mail->senderName() }}</td>
         <td class="subject">
-            <a href="{{ route('mail-catcher.show', $mail) }}" style="color: inherit">{{ $subject }}</a>
+            <a href="{{ route('mail-catcher.show', ['caughtMail' => $mail] + $listQuery) }}" style="color: inherit">{{ $subject }}</a>
             @if ($mail->attachmentCount() > 0)
                 <span class="pill">{{ trans_choice('mail-catcher::mail-catcher.attachmentsPill', $mail->attachmentCount()) }}</span>
             @endif

@@ -1,0 +1,6 @@
+/tests export-ignore
+/docker export-ignore
+/test-all.sh export-ignore
+/phpunit.xml.dist export-ignore
+/.gitignore export-ignore
+/.gitattributes export-ignore

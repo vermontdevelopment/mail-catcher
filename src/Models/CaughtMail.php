@@ -6,6 +6,7 @@ use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Prunable;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -74,7 +75,7 @@ class CaughtMail extends Model
         return max(1, (int) config('mail-catcher.retentionDays'));
     }
 
-    public function scopeSearch(Builder $query, string $search): void
+    public function scopeSearch(Builder $query, string $search, bool $includeBody = false): void
     {
         if ($search === '') {
             return;
@@ -83,13 +84,102 @@ class CaughtMail extends Model
         // "!" is the escape char: works on MySQL/MariaDB and SQLite alike
         $pattern = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($search)).'%';
         $grammar = $query->getQuery()->getGrammar();
+        $columns = ['subject', 'from_addresses', 'to_addresses', 'cc_addresses', 'bcc_addresses'];
 
-        $query->where(function (Builder $query) use ($pattern, $grammar) {
-            foreach (['subject', 'from_addresses', 'to_addresses', 'cc_addresses', 'bcc_addresses'] as $column) {
+        if ($includeBody) {
+            array_push($columns, 'html_body', 'text_body');
+        }
+
+        $query->where(function (Builder $query) use ($pattern, $grammar, $columns) {
+            foreach ($columns as $column) {
                 // LOWER() because JSON columns use a case-sensitive collation on MySQL
                 $query->orWhereRaw('LOWER('.$grammar->wrap($column).") LIKE ? ESCAPE '!'", [$pattern]);
             }
         });
+    }
+
+    /**
+     * Applies list filters: search (optionally also in bodies) and unread only.
+     *
+     * @param  array{search?: string, unread?: bool, body?: bool}  $filters
+     */
+    public function scopeFilter(Builder $query, array $filters): void
+    {
+        $query->search((string) ($filters['search'] ?? ''), (bool) ($filters['body'] ?? false));
+
+        if (! empty($filters['unread'])) {
+            $query->whereNull('read_at');
+        }
+    }
+
+    /**
+     * Normalized list filters from the query string or form input.
+     *
+     * @return array{search: string, unread: bool, body: bool}
+     */
+    public static function listFilters(Request $request): array
+    {
+        $search = $request->input('search');
+
+        return [
+            'search' => is_string($search) ? trim($search) : '',
+            'unread' => $request->boolean('unread'),
+            'body' => $request->boolean('body'),
+        ];
+    }
+
+    /**
+     * True when the filters narrow the list (body alone does nothing).
+     */
+    public static function hasActiveFilters(array $filters): bool
+    {
+        return $filters['search'] !== '' || $filters['unread'];
+    }
+
+    /**
+     * Query string array for list links: only non-empty values.
+     */
+    public static function listQuery(array $filters, ?int $page = null): array
+    {
+        $query = [];
+
+        if ($filters['search'] !== '') {
+            $query['search'] = $filters['search'];
+        }
+
+        if ($filters['unread']) {
+            $query['unread'] = 1;
+        }
+
+        if ($filters['body']) {
+            $query['body'] = 1;
+        }
+
+        if ($page !== null && $page > 1) {
+            $query['page'] = $page;
+        }
+
+        return $query;
+    }
+
+    /**
+     * Content types the browser may show inline (no SVG/HTML, those can run scripts).
+     */
+    private const previewableTypes = ['application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+
+    /**
+     * Allowlisted content type of an attachment, or null when it must be downloaded only.
+     */
+    public static function previewContentType(array $attachment): ?string
+    {
+        $type = strtolower(trim(explode(';', (string) ($attachment['contentType'] ?? ''))[0]));
+
+        return in_array($type, self::previewableTypes, true) ? $type : null;
+    }
+
+    public static function isPreviewable(array $attachment): bool
+    {
+        return static::previewContentType($attachment) !== null;
     }
 
     public static function baseDirectory(): string

@@ -16,15 +16,23 @@
     @endphp
 
     <div class="actions">
-        <a class="button" href="{{ route('mail-catcher.index') }}">&larr; {{ __('mail-catcher::mail-catcher.backToList') }}</a>
+        <a class="button" href="{{ route('mail-catcher.index', $listQuery) }}">&larr; {{ __('mail-catcher::mail-catcher.backToList') }}</a>
+        <a class="button {{ $newerId === null ? 'disabled' : '' }}" @if ($newerId !== null) href="{{ route('mail-catcher.show', ['caughtMail' => $newerId] + $listQuery) }}" @endif>&lsaquo; {{ __('mail-catcher::mail-catcher.newer') }}</a>
+        <a class="button {{ $olderId === null ? 'disabled' : '' }}" @if ($olderId !== null) href="{{ route('mail-catcher.show', ['caughtMail' => $olderId] + $listQuery) }}" @endif>{{ __('mail-catcher::mail-catcher.older') }} &rsaquo;</a>
         <form method="POST" action="{{ route('mail-catcher.markOneUnread', $mail) }}">
             @csrf
+            @foreach ($listQuery as $name => $value)
+                <input type="hidden" name="{{ $name }}" value="{{ $value }}">
+            @endforeach
             <button type="submit" class="button">{{ __('mail-catcher::mail-catcher.markUnread') }}</button>
         </form>
         <a class="button primary" href="{{ route('mail-catcher.eml', $mail) }}">{{ __('mail-catcher::mail-catcher.downloadEml') }}</a>
         <form method="POST" action="{{ route('mail-catcher.destroy', $mail) }}">
             @csrf
             @method('DELETE')
+            @foreach ($listQuery as $name => $value)
+                <input type="hidden" name="{{ $name }}" value="{{ $value }}">
+            @endforeach
             <button type="submit" class="button danger" data-confirm="{{ __('mail-catcher::mail-catcher.confirmDeleteOne') }}">{{ __('mail-catcher::mail-catcher.delete') }}</button>
         </form>
         <span class="muted">{{ __('mail-catcher::mail-catcher.downloadEmlHint') }}</span>
@@ -59,6 +67,9 @@
                 @foreach ($mail->attachments as $attachment)
                     <li>
                         <a href="{{ route('mail-catcher.attachment', [$mail, $attachment['index']]) }}">{{ $attachment['fileName'] }}</a>
+                        @if (\VermontDevelopment\MailCatcher\Models\CaughtMail::isPreviewable($attachment))
+                            <a href="{{ route('mail-catcher.attachmentOpen', [$mail, $attachment['index']]) }}" target="_blank" rel="noopener">{{ __('mail-catcher::mail-catcher.open') }}</a>
+                        @endif
                         <span class="pill">{{ \VermontDevelopment\MailCatcher\Models\CaughtMail::formatBytes($attachment['size']) }}</span>
                         @if ($attachment['isInline'])
                             <span class="pill">{{ __('mail-catcher::mail-catcher.inline') }}</span>
@@ -71,15 +82,22 @@
     @endif
 
     <div class="tabs">
-        <button type="button" data-tab="html" class="{{ $activeTab === 'html' ? 'active' : '' }}">{{ __('mail-catcher::mail-catcher.tabHtml') }}</button>
-        <button type="button" data-tab="text" class="{{ $activeTab === 'text' ? 'active' : '' }}">{{ __('mail-catcher::mail-catcher.tabText') }}</button>
+        <button type="button" data-tab="html" class="{{ $activeTab === 'html' ? 'active' : '' }} {{ $mail->html_body === null ? 'empty' : '' }}" @if ($mail->html_body === null) title="{{ __('mail-catcher::mail-catcher.noHtmlBody') }}" @endif>{{ __('mail-catcher::mail-catcher.tabHtml') }}</button>
+        <button type="button" data-tab="text" class="{{ $activeTab === 'text' ? 'active' : '' }} {{ $mail->text_body === null ? 'empty' : '' }}" @if ($mail->text_body === null) title="{{ __('mail-catcher::mail-catcher.noTextBodyHint') }}" @endif>{{ __('mail-catcher::mail-catcher.tabText') }}</button>
         <button type="button" data-tab="raw">{{ __('mail-catcher::mail-catcher.tabRaw') }}</button>
     </div>
 
     <div class="panel {{ $activeTab === 'html' ? 'active' : '' }}" data-panel="html">
         @if ($mail->html_body !== null)
+            <div class="previewWidth">
+                @foreach (['100%' => 'previewFull', '600px' => 'previewDesktop', '375px' => 'previewMobile'] as $width => $labelKey)
+                    <button type="button" class="button" data-preview-width="{{ $width }}">{{ __('mail-catcher::mail-catcher.'.$labelKey) }}</button>
+                @endforeach
+            </div>
             {{-- Untrusted HTML: only via sandboxed iframe, never printed into this page --}}
-            <iframe sandbox="allow-popups allow-popups-to-escape-sandbox" src="{{ route('mail-catcher.html', $mail) }}" title="{{ __('mail-catcher::mail-catcher.tabHtml') }}"></iframe>
+            <div class="previewStage" id="previewStage">
+                <iframe id="previewFrame" sandbox="allow-popups allow-popups-to-escape-sandbox" src="{{ route('mail-catcher.html', $mail) }}" title="{{ __('mail-catcher::mail-catcher.tabHtml') }}"></iframe>
+            </div>
         @else
             <p class="muted">{{ __('mail-catcher::mail-catcher.noHtmlBody') }}</p>
         @endif

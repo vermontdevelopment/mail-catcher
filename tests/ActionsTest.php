@@ -67,7 +67,7 @@ class ActionsTest extends TestCase
         $this->assertTrue($disk->exists($second->rawPath()));
     }
 
-    public function testDeleteAllRemovesEverythingIncludingDirectory(): void
+    public function testDeleteAllRemovesAllMailsAndFiles(): void
     {
         $this->sendTestMail();
         $this->sendTestMail();
@@ -209,7 +209,9 @@ class ActionsTest extends TestCase
 
         $this->get('/mail-catcher?search=faktúra')->assertOk()->assertSee('Faktúra 77')->assertDontSee('Objednávka č. 123');
         $this->get('/mail-catcher?search=EVA@example')->assertOk()->assertSee('Objednávka č. 123')->assertDontSee('Faktúra 77');
-        $this->get('/mail-catcher/rows?search=zoznam@')->assertOk()->assertSee('Faktúra 77')->assertDontSee('Objednávka č. 123');
+        $rows = $this->getJson('/mail-catcher/rows?search=zoznam@')->assertOk()->json('rows');
+        $this->assertStringContainsString('Faktúra 77', $rows);
+        $this->assertStringNotContainsString('Objednávka č. 123', $rows);
     }
 
     public function testSearchEscapesLikeWildcards(): void

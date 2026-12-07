@@ -104,10 +104,19 @@ Prístup riadi gate `viewMailCatcher`. Predvolene povolí len prostredie `local`
 - **Stav prečítané/neprečítané** zdieľaný pre všetkých (stĺpec `read_at`). Otvorenie detailu označí mail ako prečítaný,
   počet neprečítaných je v hornej lište.
 - **Hromadné akcie** nad vybranými mailmi: prečítané / neprečítané, zmazať, stiahnuť `.eml` ako ZIP. Mazanie zmaže aj súbory na disku.
-- **„Všetky“ akcie rešpektujú aktívne hľadanie.** Pri hľadaní sa menia na „Označiť nájdené ako prečítané“ a „Zmazať nájdené“.
+- **„Všetky“ akcie rešpektujú všetky aktívne filtre** (hľadanie, len neprečítané, hľadanie v obsahu). Pri aktívnom filtri sa menia
+  na „Označiť nájdené ako prečítané“ a „Zmazať nájdené“ (potvrdenie ukazuje aktuálny počet nájdených).
   Zmazať všetko nikdy nezasiahne maily zachytené počas mazania.
-- **Detail**: späť, označiť ako neprečítané, stiahnuť `.eml`, zmazať (s potvrdením). Raw správa sa načíta až po otvorení záložky.
-- **Vyhľadávanie** (`?search=`) v predmete a adresách (odosielateľ, príjemcovia, cc, bcc), bez ohľadu na veľkosť písmen.
+- **Filtre zoznamu** (v query stringu): `?search=` v predmete a adresách (odosielateľ, príjemcovia, cc, bcc) bez ohľadu na veľkosť písmen,
+  `?unread=1` len neprečítané, `?body=1` hľadá aj v HTML a textovom obsahu mailu. Pri hľadaní sa zoznam aj stránkovanie automaticky obnovujú.
+- **Kontext zoznamu sa zachová.** Odkaz „Späť na zoznam“ a presmerovanie po „Označiť ako neprečítané“ / „Zmazať“ v detaile
+  vrátia na rovnakú stranu s rovnakými filtrami.
+- **Detail**: predchádzajúci/nasledujúci mail („Novší“ / „Starší“) v rámci aktívnych filtrov, označiť ako neprečítané, stiahnuť `.eml`,
+  zmazať (s potvrdením). Raw správa sa načíta až po otvorení záložky.
+- **Náhľad HTML** sa dá prepnúť na šírku „Celá šírka“, „600 px“ alebo „Mobil 375 px“ (voľba sa pamätá v prehliadači).
+- **Prílohy**: okrem stiahnutia ide PDF a obrázky (PNG, JPEG, GIF, WebP) otvoriť priamo v prehliadači cez „Otvoriť“. Iné typy (napr. HTML, SVG)
+  sa z bezpečnostných dôvodov len sťahujú.
+- **Záložka Text** je sivá, keď mail nemá textovú časť (iba HTML). Je to vlastnosť mailu, nie chyba catchera.
 - Celý riadok zoznamu je klikateľný, výber sa pri automatickom obnovení zachová.
 
 ZIP sa skladá do dočasného súboru na disku a po odoslaní sa zmaže.

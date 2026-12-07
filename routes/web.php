@@ -25,6 +25,9 @@ Route::group([
     Route::get('{caughtMail}/attachments/{index}', [MailCatcherController::class, 'attachment'])
         ->name('attachment')
         ->whereNumber(['caughtMail', 'index']);
+    Route::get('{caughtMail}/attachments/{index}/open', [MailCatcherController::class, 'attachmentOpen'])
+        ->name('attachmentOpen')
+        ->whereNumber(['caughtMail', 'index']);
     Route::post('{caughtMail}/mark-unread', [MailCatcherActionController::class, 'markOneUnread'])
         ->name('markOneUnread')
         ->whereNumber('caughtMail');

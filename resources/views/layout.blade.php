@@ -34,9 +34,10 @@
         .topbar .spacer { flex: 1; }
         .badge { padding: 2px 10px; border-radius: 10px; background: var(--warningBackground); color: var(--warning); font-size: 12px; font-weight: 600; }
         .badge.unread { background: #e8f0fd; color: var(--accent); }
-        .search { display: flex; gap: 8px; }
-        .search input { width: 260px; max-width: 100%; padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px; font: inherit; color: var(--text); background: var(--surface); }
-        .search input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+        .search { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+        .search label.check { display: flex; align-items: center; gap: 4px; color: var(--muted); white-space: nowrap; cursor: pointer; }
+        .search input[type=search] { width: 260px; max-width: 100%; padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px; font: inherit; color: var(--text); background: var(--surface); }
+        .search input[type=search]:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
         .container { max-width: 1400px; margin: 0 auto; padding: 24px; }
         .notice { margin: 0 0 16px; color: var(--muted); }
         .flash { margin: 0 0 16px; padding: 10px 16px; border-radius: 8px; }
@@ -88,10 +89,17 @@
         .attachments .contentType { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
         .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
         .tabs button { padding: 8px 16px; border: 1px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0; background: none; color: var(--muted); cursor: pointer; font: inherit; margin-bottom: -1px; }
+        .tabs button.empty { color: #a3acb8; }
         .tabs button.active { background: var(--surface); border-color: var(--border); color: var(--text); font-weight: 600; }
         .panel { display: none; background: var(--surface); border: 1px solid var(--border); border-top: 0; border-radius: 0 0 10px 10px; padding: 16px; box-shadow: var(--shadow); }
         .panel.active { display: block; }
-        .panel iframe { width: 100%; height: 75vh; border: 0; background: #fff; }
+        .previewWidth { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+        .previewWidth .button { padding: 2px 10px; font-size: 12px; }
+        .previewWidth .button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+        .panel iframe { display: block; margin: 0 auto; width: 100%; height: 75vh; border: 0; background: #fff; }
+        .previewStage.narrow { padding: 16px; border-radius: 8px; background: var(--background); overflow-x: auto; }
+        /* Ring via box-shadow: a border would shrink the 375/600 px viewport */
+        .previewStage.narrow iframe { max-width: none; box-shadow: 0 0 0 1px #cfd6df, 0 2px 8px rgba(16, 24, 40, .12); }
         pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 12px/1.5 Consolas, Menlo, monospace; }
         @media (max-width: 900px) {
             .container { padding: 12px; }
@@ -167,13 +175,37 @@
                 .catch(function () { pre.textContent = pre.dataset.failedText; isRawLoaded = false; });
         }
 
+        // HTML preview width, remembered per browser
+        (function () {
+            var frame = document.querySelector('#previewFrame');
+            var buttons = document.querySelectorAll('[data-preview-width]');
+            if (!frame) return;
+            var stage = document.querySelector('#previewStage');
+            function setWidth(width) {
+                frame.style.width = width;
+                // Narrow widths get a framed "device" on a grey stage so the preview edge is visible
+                if (stage) stage.classList.toggle('narrow', width !== '100%');
+                buttons.forEach(function (button) { button.classList.toggle('active', button.dataset.previewWidth === width); });
+            }
+            var saved = null;
+            try { saved = window.localStorage.getItem('mailCatcherPreviewWidth'); } catch (error) {}
+            setWidth(['100%', '600px', '375px'].indexOf(saved) !== -1 ? saved : '100%');
+            buttons.forEach(function (button) {
+                button.addEventListener('click', function () {
+                    setWidth(button.dataset.previewWidth);
+                    try { window.localStorage.setItem('mailCatcherPreviewWidth', button.dataset.previewWidth); } catch (error) {}
+                });
+            });
+        })();
+
         // Confirm dialogs on both pages; :count uses checked rows when the list exists
         document.addEventListener('click', function (event) {
             var button = event.target.closest('[data-confirm]');
             if (!button) return;
             var table = document.querySelector('#mails');
             var count = table ? table.querySelectorAll('input[name="ids[]"]:checked').length : 0;
-            if (!window.confirm(button.dataset.confirm.replace(':count', count))) {
+            var total = table ? table.dataset.filteredTotal : '';
+            if (!window.confirm(button.dataset.confirm.replace(':count', count).replace(':total', total))) {
                 event.preventDefault();
             }
         });
@@ -252,9 +284,11 @@
                         if (rowsResponse.status === 401 || rowsResponse.status === 419) { window.location.reload(); return; }
 
                         if (rowsResponse.ok && !rowsResponse.redirected) {
-                            var html = await rowsResponse.text();
+                            var rowsData = await rowsResponse.json();
                             var selected = checkedIds();
-                            table.querySelector('tbody').innerHTML = html;
+                            table.querySelector('tbody').innerHTML = rowsData.rows;
+                            document.querySelector('#mailsPagination').innerHTML = rowsData.pagination;
+                            table.dataset.filteredTotal = rowsData.total;
                             selected.forEach(function (id) {
                                 var box = table.querySelector('input[name="ids[]"][value="' + id + '"]');
                                 if (box) box.checked = true;

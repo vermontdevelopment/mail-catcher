@@ -35,7 +35,8 @@ class RoutesTest extends TestCase
         $this->actingAsUser();
 
         $this->get('/mail-catcher')->assertOk()->assertSee('Objednávka č. 123');
-        $this->get('/mail-catcher/rows')->assertOk()->assertSee('Objednávka č. 123');
+        $this->getJson('/mail-catcher/rows')->assertOk()->assertJsonPath('total', 1);
+        $this->assertStringContainsString('Objednávka č. 123', $this->getJson('/mail-catcher/rows')->json('rows'));
         $this->get('/mail-catcher/'.$caughtMail->id)->assertOk()->assertSee('Objednávka č. 123');
     }
 

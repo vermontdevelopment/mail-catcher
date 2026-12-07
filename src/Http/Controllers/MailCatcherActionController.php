@@ -15,6 +15,12 @@ class MailCatcherActionController extends Controller
 {
     private const chunkSize = 1000;
 
+    private const filterRules = [
+        'search' => ['nullable', 'string'],
+        'unread' => ['nullable', 'boolean'],
+        'body' => ['nullable', 'boolean'],
+    ];
+
     public function markRead(Request $request): RedirectResponse
     {
         $ids = $this->selectedIds($request);
@@ -131,20 +137,32 @@ class MailCatcherActionController extends Controller
             ->deleteFileAfterSend();
     }
 
-    public function markOneUnread(CaughtMail $caughtMail): RedirectResponse
+    public function markOneUnread(Request $request, CaughtMail $caughtMail): RedirectResponse
     {
         $caughtMail->forceFill(['read_at' => null])->saveQuietly();
 
-        return redirect()->route('mail-catcher.index')
+        return $this->toList($request)
             ->with('mailCatcherSuccess', trans_choice('mail-catcher::mail-catcher.markedUnread', 1));
     }
 
-    public function destroy(CaughtMail $caughtMail): RedirectResponse
+    public function destroy(Request $request, CaughtMail $caughtMail): RedirectResponse
     {
         $caughtMail->delete();
 
-        return redirect()->route('mail-catcher.index')
+        return $this->toList($request)
             ->with('mailCatcherSuccess', trans_choice('mail-catcher::mail-catcher.deleted', 1));
+    }
+
+    /**
+     * Back to the list with the filters and page the detail was opened from.
+     */
+    private function toList(Request $request): RedirectResponse
+    {
+        $request->validate(self::filterRules + ['page' => ['nullable', 'integer', 'min:1']]);
+
+        $page = $request->filled('page') ? (int) $request->input('page') : null;
+
+        return redirect()->route('mail-catcher.index', CaughtMail::listQuery(CaughtMail::listFilters($request), $page));
     }
 
     /**
@@ -157,8 +175,7 @@ class MailCatcherActionController extends Controller
         $request->validate([
             'ids' => ['nullable', 'array'],
             'ids.*' => ['integer'],
-            'search' => ['nullable', 'string'],
-        ]);
+        ] + self::filterRules);
 
         if ($allowAll && $this->requestedAll($request)) {
             return [];
@@ -176,9 +193,9 @@ class MailCatcherActionController extends Controller
 
     private function scopedQuery(Request $request): Builder
     {
-        $request->validate(['search' => ['nullable', 'string']]);
+        $request->validate(self::filterRules);
 
-        return CaughtMail::query()->search(trim((string) $request->input('search', '')));
+        return CaughtMail::query()->filter(CaughtMail::listFilters($request));
     }
 
     /**
@@ -199,7 +216,7 @@ class MailCatcherActionController extends Controller
     }
 
     /**
-     * Sets read_at on the given ids, or on all mails matching the active search when ids is empty.
+     * Sets read_at on the given ids, or on all mails matching the active filters when ids is empty.
      * Only rows in the opposite state are touched, so the count means "really changed".
      *
      * @param  int[]  $ids

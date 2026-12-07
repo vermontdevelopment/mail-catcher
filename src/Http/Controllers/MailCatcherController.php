@@ -17,19 +17,32 @@ class MailCatcherController extends Controller
 
     public function index(Request $request): View
     {
+        $filters = CaughtMail::listFilters($request);
+        $mails = $this->paginatedMails($request, $filters);
+
         return view('mail-catcher::index', [
-            'mails' => $this->paginatedMails($request),
+            'mails' => $mails,
             'latestId' => $this->latestMailId(),
             'unreadCount' => $this->unreadCount(),
             'totalCount' => CaughtMail::query()->count(),
-            'search' => $this->searchTerm($request),
+            'filters' => $filters,
+            'hasFilters' => CaughtMail::hasActiveFilters($filters),
+            'listQuery' => CaughtMail::listQuery($filters, $mails->currentPage()),
         ]);
     }
 
-    public function rows(Request $request): View
+    public function rows(Request $request): JsonResponse
     {
-        return view('mail-catcher::partials.rows', [
-            'mails' => $this->paginatedMails($request),
+        $filters = CaughtMail::listFilters($request);
+        $mails = $this->paginatedMails($request, $filters);
+
+        return response()->json([
+            'rows' => view('mail-catcher::partials.rows', [
+                'mails' => $mails,
+                'listQuery' => CaughtMail::listQuery($filters, $mails->currentPage()),
+            ])->render(),
+            'pagination' => $mails->hasPages() ? view('mail-catcher::partials.pagination', ['mails' => $mails])->render() : '',
+            'total' => $mails->total(),
         ]);
     }
 
@@ -42,16 +55,26 @@ class MailCatcherController extends Controller
         ]);
     }
 
-    public function show(CaughtMail $caughtMail): View
+    public function show(Request $request, CaughtMail $caughtMail): View
     {
         if (! $caughtMail->isRead()) {
             $caughtMail->forceFill(['read_at' => now()])->saveQuietly();
         }
 
+        $filters = CaughtMail::listFilters($request);
+        $page = max(1, (int) $request->query('page', 1));
+
+        // Neighbours inside the same filters; ids grow with time, so newer = bigger id
+        $newerId = CaughtMail::query()->filter($filters)->where('id', '>', $caughtMail->id)->min('id');
+        $olderId = CaughtMail::query()->filter($filters)->where('id', '<', $caughtMail->id)->max('id');
+
         return view('mail-catcher::show', [
             'mail' => $caughtMail,
             // Counted after marking this mail as read
             'unreadCount' => $this->unreadCount(),
+            'listQuery' => CaughtMail::listQuery($filters, $page),
+            'newerId' => $newerId === null ? null : (int) $newerId,
+            'olderId' => $olderId === null ? null : (int) $olderId,
         ]);
     }
 
@@ -99,23 +122,40 @@ class MailCatcherController extends Controller
         ]);
     }
 
-    private function paginatedMails(Request $request): LengthAwarePaginator
+    public function attachmentOpen(CaughtMail $caughtMail, int $index): StreamedResponse
+    {
+        $attachment = $caughtMail->attachment($index);
+        $disk = CaughtMail::disk();
+        abort_if($attachment === null || ! $disk->exists($caughtMail->attachmentPath($index)), 404);
+
+        // Only allowlisted types; the stored (mail-controlled) type string is never echoed back
+        $contentType = CaughtMail::previewContentType($attachment);
+        abort_if($contentType === null, 404);
+
+        $headers = ['Content-Type' => $contentType, 'X-Content-Type-Options' => 'nosniff'];
+
+        // CSP sandbox blocks Chrome's PDF viewer, so PDFs rely on nosniff and the allowlisted type only
+        if ($contentType !== 'application/pdf') {
+            $headers['Content-Security-Policy'] = "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'";
+        }
+
+        $fileName = CaughtMail::sanitizeFileName($attachment['fileName']);
+
+        return $disk->response($caughtMail->attachmentPath($index), $fileName !== '' ? $fileName : 'attachment-'.$index, $headers, 'inline');
+    }
+
+    private function paginatedMails(Request $request, array $filters): LengthAwarePaginator
     {
         $query = CaughtMail::query()
             // Bodies are not needed in the list
             ->select(['id', 'uuid', 'subject', 'from_addresses', 'to_addresses', 'cc_addresses', 'bcc_addresses', 'attachments', 'size', 'read_at', 'created_at'])
+            ->filter($filters)
             ->orderByDesc('id');
 
-        $query->search($this->searchTerm($request));
-
-        return $query->paginate(min(500, max(1, (int) config('mail-catcher.perPage'))))->withQueryString();
-    }
-
-    private function searchTerm(Request $request): string
-    {
-        $search = $request->query('search');
-
-        return is_string($search) ? trim($search) : '';
+        // Links must point to the list page also when rendered by the rows endpoint
+        return $query->paginate(min(500, max(1, (int) config('mail-catcher.perPage'))))
+            ->withPath(route('mail-catcher.index'))
+            ->withQueryString();
     }
 
     private function unreadCount(): int
