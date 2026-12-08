@@ -11,23 +11,17 @@ Vlastný mail transport `catcher` pre Laravel (9–13, PHP 8.1+). Odchádzajúce
 
 ### 1. Pridanie do projektu (lokálne, raz)
 
-1. Do `composer.json` projektu pridaj repozitár:
-   ```json
-   "repositories": [
-       {"type": "vcs", "url": "https://github.com/vermontdevelopment/mail-catcher.git"}
-   ]
-   ```
-2. `composer require vermontdevelopment/mail-catcher`
+1. `composer require vermontdevelopment/mail-catcher`
    Vyžaduje PHP rozšírenie `ext-zip`.
-3. Urči, kto má prístup k UI: definuj gate `viewMailCatcher` v `AuthServiceProvider` projektu:
+2. Urči, kto má prístup k UI: definuj gate `viewMailCatcher` v `AuthServiceProvider` projektu:
    ```php
    // Only super admins can open the mail catcher
    Gate::define('viewMailCatcher', fn ($user) => $user->hasRole('super-admin'));
    ```
    Bez tohto kroku dostane na stage každý 403 (podrobnosti v časti [Prístup](#prístup-gate-viewmailcatcher)).
-4. Lokálne vyskúšaj: `php artisan migrate`, do `.env` `MAIL_MAILER=catcher` a `MAIL_CATCHER_ENABLED=true`, pošli mail
+3. Lokálne vyskúšaj: `php artisan migrate`, do `.env` `MAIL_MAILER=catcher` a `MAIL_CATCHER_ENABLED=true`, pošli mail
    a otvor `/mail-catcher`.
-5. Commitni `composer.json`, `composer.lock` a `AuthServiceProvider` a nasaď ako bežnú zmenu.
+4. Commitni `composer.json`, `composer.lock` a `AuthServiceProvider` a nasaď ako bežnú zmenu.
 
 ### 2. Stage (server)
 
@@ -112,7 +106,7 @@ dostupné všetkým prihláseným (napr. externým partnerom). Rovnako to robí 
 Balík nepočíta so Spatie ani inou knižnicou práv, gate je štandardný Laravel mechanizmus a funguje v každom projekte.
 Prístup sa dá určiť dvoma spôsobmi, stačí jeden:
 
-1. **Gate v kóde** (napr. podľa roly), pozri krok 3 nasadenia.
+1. **Gate v kóde** (napr. podľa roly), pozri krok 2 nasadenia.
 2. **Spatie permission bez kódu.** Ak projekt používa `spatie/laravel-permission` so zapnutým
    `register_permission_check_method` (predvolene áno), stačí vytvoriť permission s názvom `viewMailCatcher` a priradiť ju
    roli alebo používateľom. Spatie ju cez gate overí sám a prístup sa dá meniť v administrácii bez deployu.
