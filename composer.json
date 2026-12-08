@@ -8,7 +8,7 @@
         "mail-catcher"
     ],
     "homepage": "https://github.com/vermontdevelopment/mail-catcher",
-    "license": "proprietary",
+    "license": "MIT",
     "type": "library",
     "authors": [
         {

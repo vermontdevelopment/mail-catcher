@@ -32,7 +32,7 @@ Vlastný mail transport `catcher` pre Laravel (9–13, PHP 8.1+). Odchádzajúce
 ### 2. Stage (server)
 
 1. Bežný deploy: `composer install` a `php artisan migrate` (ak ich deploy nespúšťa sám).
-   Server musí mať prístup k privátnemu GitHub repozitáru balíka (SSH kľúč alebo token pre Composer) a PHP `ext-zip`.
+   Server potrebuje PHP rozšírenie `ext-zip`.
 2. Do `.env` na serveri:
    ```dotenv
    MAIL_MAILER=catcher
@@ -51,7 +51,7 @@ Vlastný mail transport `catcher` pre Laravel (9–13, PHP 8.1+). Odchádzajúce
 ### 3. Produkcia
 
 V `.env` sa nenastavuje nič, `MAIL_MAILER` zostáva `smtp`. `composer install` balík nainštaluje (je v `require`), ale je neaktívny:
-žiadne routy, plánovač ani transport. Migrácia len vytvorí prázdnu tabuľku. Server potrebuje rovnako prístup k repozitáru a `ext-zip`.
+žiadne routy, plánovač ani transport. Migrácia len vytvorí prázdnu tabuľku. Server potrebuje rovnako `ext-zip`.
 
 ### Vypnutie / návrat na SMTP
 
