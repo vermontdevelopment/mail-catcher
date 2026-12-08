@@ -35,7 +35,8 @@ class MailCatcherServiceProvider extends ServiceProvider
 
         $this->defineGate();
 
-        // Production safety: no routes, schedule or transport outside the allowed environments
+        // Production safety: no routes, schedule or transport outside the allowed environments,
+        // and nothing at all unless the app actually sends through the catcher
         if (! $this->isActive()) {
             return;
         }
@@ -47,7 +48,7 @@ class MailCatcherServiceProvider extends ServiceProvider
 
     private function isActive(): bool
     {
-        return $this->app['config']->get('mail-catcher.enabled') === true
+        return $this->app['config']->get('mail.default') === 'catcher'
             && $this->app->environment((array) $this->app['config']->get('mail-catcher.environments'));
     }
 

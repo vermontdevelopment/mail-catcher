@@ -3,9 +3,15 @@
 Vlastný mail transport `catcher` pre Laravel (9–13, PHP 8.1+). Odchádzajúce maily **nedoručuje**, ale ukladá ich do DB tabuľky
 `caught_mails` a surový `.eml` + prílohy na disk. Zobrazuje ich v UI aplikácie na `/mail-catcher` (Blade, polling).
 
-**Produkcia:** balík je predvolene vypnutý. Routy, plánovač a transport sa zaregistrujú len keď je `MAIL_CATCHER_ENABLED=true`
-**a zároveň** `APP_ENV` je v allowliste `local`, `localhost`, `staging`, `stage`. Inak `MAIL_MAILER=catcher` zlyhá chybou
-(`Unsupported mail transport [catcher]`), mail sa nikdy ticho nestratí. Migrácia beží všade, na produkcii tabuľka zostane prázdna.
+**Zapnutie je jedna premenná:** `MAIL_MAILER=catcher`. Balík (transport, UI aj mazanie starých mailov) je aktívny len keď
+platí zároveň:
+
+- `MAIL_MAILER=catcher`,
+- `APP_ENV` je v allowliste `local`, `localhost`, `staging`, `stage`.
+
+Pri inom maileri je balík neaktívny (žiadne UI ani routy). **Na produkcii sa nezapne nikdy:** `MAIL_MAILER=catcher` tam zlyhá
+chybou `Unsupported mail transport [catcher]`, takže mail sa nikdy ticho nestratí. Migrácia beží všade, na produkcii tabuľka
+zostane prázdna.
 
 ## Nasadenie
 
@@ -19,7 +25,7 @@ Vlastný mail transport `catcher` pre Laravel (9–13, PHP 8.1+). Odchádzajúce
    Gate::define('viewMailCatcher', fn ($user) => $user->hasRole('super-admin'));
    ```
    Bez tohto kroku dostane na stage každý 403 (podrobnosti v časti [Prístup](#prístup-gate-viewmailcatcher)).
-3. Lokálne vyskúšaj: `php artisan migrate`, do `.env` `MAIL_MAILER=catcher` a `MAIL_CATCHER_ENABLED=true`, pošli mail
+3. Lokálne vyskúšaj: `php artisan migrate`, do `.env` `MAIL_MAILER=catcher`, pošli mail
    a otvor `/mail-catcher`.
 4. Commitni `composer.json`, `composer.lock` a `AuthServiceProvider` a nasaď ako bežnú zmenu.
 
@@ -30,9 +36,8 @@ Vlastný mail transport `catcher` pre Laravel (9–13, PHP 8.1+). Odchádzajúce
 2. Do `.env` na serveri:
    ```dotenv
    MAIL_MAILER=catcher
-   MAIL_CATCHER_ENABLED=true
    ```
-   `APP_ENV` musí byť v allowliste (`staging` alebo `stage`), inak sa balík neaktivuje. Ostatné premenné sú voliteľné
+   `APP_ENV` musí byť v allowliste (`staging` alebo `stage`), inak odoslanie mailu zlyhá. Ostatné premenné sú voliteľné
    (pozri [Možnosti](#možnosti)).
 3. `php artisan config:cache` a `php artisan horizon:terminate` (alebo `queue:restart`). Workery držia starý config.
 4. Cron `* * * * * php artisan schedule:run` musí bežať (denné mazanie starých mailov). Väčšinou už beží.
@@ -45,12 +50,13 @@ Vlastný mail transport `catcher` pre Laravel (9–13, PHP 8.1+). Odchádzajúce
 ### 3. Produkcia
 
 V `.env` sa nenastavuje nič, `MAIL_MAILER` zostáva `smtp`. `composer install` balík nainštaluje (je v `require`), ale je neaktívny:
-žiadne routy, plánovač ani transport. Migrácia len vytvorí prázdnu tabuľku. Server potrebuje rovnako `ext-zip`.
+žiadne routy, plánovač ani transport. Aj keby niekto omylom nastavil `MAIL_MAILER=catcher`, odoslanie hlasno zlyhá. Migrácia len vytvorí prázdnu tabuľku. Server potrebuje rovnako `ext-zip`.
 
 ### Vypnutie / návrat na SMTP
 
-`MAIL_MAILER=smtp`, `MAIL_CATCHER_ENABLED=false`, potom `php artisan config:cache` a `php artisan horizon:terminate`.
-Dáta zostanú, kým tabuľku `caught_mails` a adresár na disku nezmažeš ručne.
+`MAIL_MAILER=smtp`, potom `php artisan config:cache` a `php artisan horizon:terminate`. Balík sa tým celý vypne
+(UI, routy aj automatické mazanie). Zachytené maily zostanú v DB a na disku. Zmažeš ich ručne
+(`php artisan mail-catcher:prune` zmaže tie staršie ako retencia, inak tabuľku `caught_mails` a adresár na disku).
 
 ### Vývoj balíka v projekte (path repository, voliteľné)
 
@@ -78,7 +84,6 @@ Všetko sa nastavuje cez `.env`:
 
 | Premenná | Predvolene | Popis |
 |---|---|---|
-| `MAIL_CATCHER_ENABLED` | `false` | Hlavný vypínač |
 | `MAIL_CATCHER_ROUTE_PREFIX` | `mail-catcher` | URL prefix UI; prázdna hodnota = predvolený |
 | `MAIL_CATCHER_MIDDLEWARE` | `auth` | Middleware trás okrem `web` a `can:viewMailCatcher` (zoznam oddelený čiarkou) |
 | `MAIL_CATCHER_DISK` | `local` | Disk pre `.eml` a prílohy |

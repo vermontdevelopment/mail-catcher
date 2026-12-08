@@ -17,7 +17,7 @@ return [
     'messageId' => 'Message-ID',
     'noSubject' => '(bez predmetu)',
     'emptyTitle' => 'Zatiaľ žiadne zachytené maily.',
-    'emptyHint' => 'Maily sa zachytávajú, keď je v .env nastavené MAIL_MAILER=catcher a MAIL_CATCHER_ENABLED=true.',
+    'emptyHint' => 'Maily sa zachytávajú, keď je v .env nastavené MAIL_MAILER=catcher.',
     'downloadEml' => 'Stiahnuť .eml',
     'downloadEmlHint' => 'Súbor .eml otvoríte v Outlooku a uvidíte reálne vykreslenie mailu.',
     'download' => 'Stiahnuť',

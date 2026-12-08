@@ -18,7 +18,7 @@ abstract class TestCase extends Orchestra
     // Overridden by test classes that need a different boot setup
     protected string $environment = 'local';
 
-    protected bool $catcherEnabled = true;
+    protected string $defaultMailer = 'catcher';
 
     protected function setUp(): void
     {
@@ -35,9 +35,8 @@ abstract class TestCase extends Orchestra
     protected function defineEnvironment($app)
     {
         $app['env'] = $this->environment;
-        $app['config']->set('mail-catcher.enabled', $this->catcherEnabled);
         $app['config']->set('app.key', 'base64:'.base64_encode(str_repeat('a', 32)));
-        $app['config']->set('mail.default', 'catcher');
+        $app['config']->set('mail.default', $this->defaultMailer);
         $app['config']->set('database.default', 'testing');
         $app['view']->addLocation(__DIR__.'/Fixtures/views');
     }

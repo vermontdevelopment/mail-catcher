@@ -1,8 +1,7 @@
 <?php
 
 return [
-    // Master switch; routes, schedule and transport are active only when true AND environment matches
-    'enabled' => filter_var(env('MAIL_CATCHER_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+    // Package is active only in these environments AND when MAIL_MAILER=catcher.
     // Intentionally not read from env: production safety, change only by publishing the config
     'environments' => ['local', 'localhost', 'staging', 'stage'],
 

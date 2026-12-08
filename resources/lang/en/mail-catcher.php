@@ -17,7 +17,7 @@ return [
     'messageId' => 'Message-ID',
     'noSubject' => '(no subject)',
     'emptyTitle' => 'No caught mails yet.',
-    'emptyHint' => 'Mails are caught when .env contains MAIL_MAILER=catcher and MAIL_CATCHER_ENABLED=true.',
+    'emptyHint' => 'Mails are caught when .env contains MAIL_MAILER=catcher.',
     'downloadEml' => 'Download .eml',
     'downloadEmlHint' => 'Open the .eml file in Outlook to see the real rendering.',
     'download' => 'Download',

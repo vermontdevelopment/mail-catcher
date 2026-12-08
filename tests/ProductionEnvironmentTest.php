@@ -16,7 +16,7 @@ class ProductionEnvironmentTest extends TestCase
     {
     }
 
-    public function testTransportIsNotRegisteredInProductionEvenWhenEnabled(): void
+    public function testTransportIsNotRegisteredInProductionEvenWithCatcherMailer(): void
     {
         try {
             Mail::mailer('catcher')->to('jan@example.com')->send(new TestMail());
@@ -26,7 +26,7 @@ class ProductionEnvironmentTest extends TestCase
         }
     }
 
-    public function testRoutesAreNotRegisteredInProductionEvenWhenEnabled(): void
+    public function testRoutesAreNotRegisteredInProductionEvenWithCatcherMailer(): void
     {
         $this->assertFalse(Route::has('mail-catcher.index'));
     }
